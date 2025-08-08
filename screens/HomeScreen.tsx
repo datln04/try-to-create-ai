@@ -1,0 +1,325 @@
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  SafeAreaView,
+  StatusBar,
+  Alert,
+  Platform,
+  Linking,
+  NativeSyntheticEvent,
+  NativeScrollEvent,
+} from 'react-native';
+import { useTheme } from '../theme/ThemeContext';
+import { useAuth } from '../components/AuthContext';
+import { apiService } from '../services/api';
+import { API_CONFIG } from '../constants/config';
+import Icon from 'react-native-vector-icons/MaterialIcons';
+
+interface HomeScreenProps {
+  navigation: any;
+}
+
+const HomeScreen: React.FC<HomeScreenProps> = ({ navigation }) => {
+  const { theme } = useTheme();
+  const { user, logout, clearCache } = useAuth();
+  const [stats, setStats] = useState({
+    totalMessages: 0,
+    firstMessageDate: null as string | null,
+    lastMessageDate: null as string | null,
+  });
+  const [apiHealthy, setApiHealthy] = useState<null | boolean>(null);
+  const [isPinging, setIsPinging] = useState(false);
+  const scrollRef = useRef<ScrollView | null>(null);
+  const [showScrollTop, setShowScrollTop] = useState(false);
+
+  const displayName = (user as any)?.full_name || (user as any)?.name || (user as any)?.email || 'User';
+
+  const handleClearCache = async () => {
+    await clearCache();
+    Alert.alert('Cache Cleared', 'All cached data has been cleared.');
+  };
+
+  useEffect(() => {
+    if (user) {
+      loadStats();
+    }
+  }, [user]);
+
+  useEffect(() => {
+    // Check API connectivity on mount (useful on web)
+    pingApi(false);
+  }, []);
+
+  const loadStats = async () => {
+    if (!user) return;
+
+    try {
+      const response = await apiService.getChatStatistics(Number((user as any).id));
+      if (response.data) {
+        setStats({
+          totalMessages: response.data.total_messages,
+          firstMessageDate: response.data.first_message_date,
+          lastMessageDate: response.data.last_message_date,
+        });
+      }
+    } catch (error) {
+      console.error('Error loading stats:', error);
+    }
+  };
+
+  const handleLogout = () => {
+    Alert.alert(
+      'Logout',
+      'Are you sure you want to logout?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Logout', style: 'destructive', onPress: () => logout() },
+      ]
+    );
+  };
+
+  const formatDate = (dateString: string | null) => {
+    if (!dateString) return 'Never';
+    return new Date(dateString).toLocaleDateString();
+  };
+
+  const pingApi = async (showToast: boolean = true) => {
+    try {
+      setIsPinging(true);
+      const result = await apiService.testConnection();
+      setApiHealthy(Boolean(result.workingUrl));
+      if (showToast) {
+        Alert.alert(result.workingUrl ? 'API Connected' : 'API Unreachable',
+          result.workingUrl ? `Using: ${result.workingUrl}` : result.error || 'No response');
+      }
+    } catch (e) {
+      setApiHealthy(false);
+      if (showToast) Alert.alert('API Error', 'Failed to reach backend');
+    } finally {
+      setIsPinging(false);
+    }
+  };
+
+  const openDocs = () => {
+    const url = `${API_CONFIG.BASE_URL}/docs`;
+    Linking.openURL(url).catch(() => Alert.alert('Error', 'Cannot open docs'));
+  };
+
+  const listAgents = async () => {
+    const res = await apiService.getAgents();
+    if (res.data) {
+      Alert.alert('Agents', `Loaded ${res.data.length} agents`);
+    } else {
+      Alert.alert('Agents', res.error || 'Failed to load agents');
+    }
+  };
+
+  if (!(user as any)) {
+    return (
+      <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
+        <View style={styles.centerContainer}>
+          <Text style={[styles.errorText, { color: theme.colors.error }]}>Please log in to access the home screen</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]}>
+      <StatusBar barStyle={theme.type === 'dark' ? 'light-content' : 'dark-content'} />
+
+      {/* Redesigned Header */}
+      <View style={[styles.headerContainer, { backgroundColor: theme.colors.surface, borderBottomColor: theme.colors.border }]}>        
+        <View style={styles.headerLeftGroup}>
+          <View style={[styles.avatar, { backgroundColor: theme.colors.primary + '20' }]}>
+            <Text style={[styles.avatarInitials, { color: theme.colors.primary }]}>{String(displayName).slice(0,1).toUpperCase()}</Text>
+          </View>
+          <View>
+            <Text style={[styles.greeting, { color: theme.colors.text }]}>Welcome back</Text>
+            <Text style={[styles.userName, { color: theme.colors.text }]}>{displayName}</Text>
+          </View>
+        </View>
+        <View style={styles.headerRightGroup}>
+          <View style={[styles.statusBadge, { backgroundColor: apiHealthy === null ? theme.colors.border : apiHealthy ? '#27AE6044' : '#EB575744', borderColor: apiHealthy ? '#27AE60' : apiHealthy === false ? '#EB5757' : theme.colors.border }]}>            
+            <Icon name={apiHealthy ? 'check-circle' : apiHealthy === false ? 'error' : 'sync'} size={16} color={apiHealthy ? '#27AE60' : apiHealthy === false ? '#EB5757' : theme.colors.textSecondary} />
+            <Text style={[styles.statusText, { color: theme.colors.textSecondary }]}>{apiHealthy === null ? 'Checking' : apiHealthy ? 'Online' : 'Offline'}</Text>
+          </View>
+          <TouchableOpacity onPress={handleLogout} style={[styles.iconBtn, { backgroundColor: theme.colors.error + '15' }]}>
+            <Icon name="logout" size={20} color={theme.colors.error} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {Platform.OS === 'web' && (
+        <View style={[styles.webActionsBar, { borderBottomColor: theme.colors.border, backgroundColor: theme.colors.card }]}>          
+          <TouchableOpacity style={[styles.webActionBtn, { backgroundColor: theme.colors.primary + '15', borderColor: theme.colors.primary + '40' }]} onPress={() => pingApi(true)} disabled={isPinging}>
+            <Icon name="wifi" size={18} color={theme.colors.primary} />
+            <Text style={[styles.webActionText, { color: theme.colors.primary }]}>{isPinging ? 'Pinging...' : 'Ping API'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.webActionBtn, { backgroundColor: theme.colors.primary + '15', borderColor: theme.colors.primary + '40' }]} onPress={listAgents}>
+            <Icon name="smart-toy" size={18} color={theme.colors.primary} />
+            <Text style={[styles.webActionText, { color: theme.colors.primary }]}>List Agents</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.webActionBtn, { backgroundColor: theme.colors.border }]} onPress={openDocs}>
+            <Icon name="description" size={18} color={theme.colors.text} />
+            <Text style={[styles.webActionText, { color: theme.colors.text }]}>Open Docs</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.webActionBtn, { backgroundColor: theme.colors.warning + '20', borderColor: theme.colors.warning + '40' }]} onPress={handleClearCache}>
+            <Icon name="cached" size={18} color={theme.colors.warning} />
+            <Text style={[styles.webActionText, { color: theme.colors.warning }]}>Clear Cache</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.webActionBtn, { backgroundColor: theme.colors.error + '15', borderColor: theme.colors.error + '40' }]} onPress={handleLogout}>
+            <Icon name="logout" size={18} color={theme.colors.error} />
+            <Text style={[styles.webActionText, { color: theme.colors.error }]}>Logout</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      <ScrollView style={styles.content} showsVerticalScrollIndicator={false}
+        ref={scrollRef}
+        onScroll={(e: NativeSyntheticEvent<NativeScrollEvent>) => {
+          if (Platform.OS === 'web') {
+            const y = e.nativeEvent.contentOffset.y;
+            if (!showScrollTop && y > 250) setShowScrollTop(true);
+            if (showScrollTop && y <= 250) setShowScrollTop(false);
+          }
+        }}
+        scrollEventThrottle={16}
+      >
+        {/* Quick Actions */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Quick Actions</Text>
+          <View style={styles.quickActions}>
+            <TouchableOpacity style={[styles.actionCard, { backgroundColor: theme.colors.surface }]} onPress={() => navigation.navigate('Chat')}>
+              <Icon name="chat" size={32} color={theme.colors.primary} />
+              <Text style={[styles.actionTitle, { color: theme.colors.text }]}>Start Chat</Text>
+              <Text style={[styles.actionSubtitle, { color: theme.colors.textSecondary }]}>Talk to AI assistant</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={[styles.actionCard, { backgroundColor: theme.colors.surface }]} onPress={() => navigation.navigate('Profile')}>
+              <Icon name="person" size={32} color={theme.colors.primary} />
+              <Text style={[styles.actionTitle, { color: theme.colors.text }]}>Profile</Text>
+              <Text style={[styles.actionSubtitle, { color: theme.colors.textSecondary }]}>Manage your account</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Statistics */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Your Statistics</Text>
+          <View style={[styles.statsCard, { backgroundColor: theme.colors.surface }]}>            
+            <View style={styles.statItem}>
+              <Icon name="message" size={24} color={theme.colors.primary} />
+              <View style={styles.statContent}>
+                <Text style={[styles.statValue, { color: theme.colors.text }]}>{stats.totalMessages}</Text>
+                <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>Total Messages</Text>
+              </View>
+            </View>
+
+            <View style={styles.statItem}>
+              <Icon name="schedule" size={24} color={theme.colors.primary} />
+              <View style={styles.statContent}>
+                <Text style={[styles.statValue, { color: theme.colors.text }]}>{formatDate(stats.firstMessageDate)}</Text>
+                <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>First Message</Text>
+              </View>
+            </View>
+
+            <View style={styles.statItem}>
+              <Icon name="update" size={24} color={theme.colors.primary} />
+              <View style={styles.statContent}>
+                <Text style={[styles.statValue, { color: theme.colors.text }]}>{formatDate(stats.lastMessageDate)}</Text>
+                <Text style={[styles.statLabel, { color: theme.colors.textSecondary }]}>Last Message</Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {/* Recent Activity */}
+        <View style={styles.section}>
+          <Text style={[styles.sectionTitle, { color: theme.colors.text }]}>Recent Activity</Text>
+          <View style={[styles.activityCard, { backgroundColor: theme.colors.surface }]}>            
+            <View style={styles.activityItem}>
+              <Icon name="chat-bubble" size={20} color={theme.colors.primary} />
+              <Text style={[styles.activityText, { color: theme.colors.text }]}>
+                {stats.totalMessages > 0 ? `You've sent ${stats.totalMessages} messages to AI` : 'No messages yet. Start chatting!'}
+              </Text>
+            </View>
+          </View>
+        </View>
+      </ScrollView>
+
+      {Platform.OS === 'web' && showScrollTop && (
+        <TouchableOpacity
+          onPress={() => scrollRef.current?.scrollTo({ y: 0, animated: true })}
+          style={[styles.scrollTopBtn, { backgroundColor: theme.colors.primary }]}
+          aria-label="Scroll to top"
+        >
+          <Icon name="arrow-upward" size={20} color={'white'} />
+        </TouchableOpacity>
+      )}
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+
+  headerContainer: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+  },
+  headerLeftGroup: { flexDirection: 'row', alignItems: 'center' },
+  headerRightGroup: { flexDirection: 'row', alignItems: 'center' },
+  avatar: { width: 40, height: 40, borderRadius: 20, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  avatarInitials: { fontSize: 16, fontWeight: '700' },
+  greeting: { fontSize: 12, opacity: 0.8 },
+  userName: { fontSize: 18, fontWeight: '700' },
+  iconBtn: { marginLeft: 8, padding: 8, borderRadius: 10 },
+  statusBadge: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 },
+  statusText: { fontSize: 12, marginLeft: 4 },
+
+  webActionsBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10, borderBottomWidth: 1 },
+  webActionBtn: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, marginRight: 8, borderWidth: 1 },
+  webActionText: { marginLeft: 6, fontSize: 14, fontWeight: '600' },
+
+  content: { flex: 1, paddingHorizontal: 16 },
+  section: { marginVertical: 20 },
+  sectionTitle: { fontSize: 20, fontWeight: 'bold', marginBottom: 16 },
+  quickActions: { flexDirection: 'row', justifyContent: 'space-between' },
+  actionCard: { flex: 1, padding: 20, borderRadius: 12, alignItems: 'center', marginHorizontal: 4, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4 },
+  actionTitle: { fontSize: 16, fontWeight: 'bold', marginTop: 12, textAlign: 'center' },
+  actionSubtitle: { fontSize: 12, marginTop: 4, textAlign: 'center' },
+  statsCard: { padding: 20, borderRadius: 12, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4 },
+  statItem: { flexDirection: 'row', alignItems: 'center', marginBottom: 16 },
+  statContent: { marginLeft: 12, flex: 1 },
+  statValue: { fontSize: 18, fontWeight: 'bold' },
+  statLabel: { fontSize: 14, marginTop: 2 },
+  activityCard: { padding: 16, borderRadius: 12, elevation: 2, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 4 },
+  activityItem: { flexDirection: 'row', alignItems: 'center' },
+  activityText: { fontSize: 14, marginLeft: 12, flex: 1 },
+  errorText: { fontSize: 16, textAlign: 'center' },
+  scrollTopBtn: {
+    position: 'fixed',
+    right: 24,
+    bottom: 24,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0 4px 12px rgba(0,0,0,0.2)',
+    zIndex: 1000,
+    cursor: 'pointer',
+  },
+});
+
+export default HomeScreen;
