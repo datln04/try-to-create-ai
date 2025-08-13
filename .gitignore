@@ -1,0 +1,61 @@
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Expo
+.expo/
+dist/
+web-build/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+
+# Environment variables
+.env
+.env.*.local
+.env.local
+
+# Build outputs
+build/
+android/build/
+android/app/build/
+ios/build/
+ios/Pods/
+
+# IDE and editor files
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# OS-generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Logs
+*.log
+logs
+*.log.*
+
+# It is recommended to commit package-lock.json, but it is in your existing .gitignore.
+# If you want to track it, remove the line below.
+package-lock.json
+
+# Temporary files
+*.tmp
+*.temp
+*~

@@ -8,7 +8,7 @@ const getBaseUrl = () => {
   if (__DEV__) {
     if (Platform.OS === 'android') {
       // Android device or emulator - use LAN IP so physical devices can connect
-      return 'http://192.168.1.13:8000';
+      return 'http://192.168.1.14:8000';
     } else if (Platform.OS === 'web') {
       // Web browser
       return 'http://localhost:8000';
@@ -25,7 +25,7 @@ const getBaseUrl = () => {
 // Simplified fallback URLs
 export const FALLBACK_URLS = Platform.OS === 'android'
   ? [
-      'http://192.168.1.13:8000', // LAN IP for Android devices
+      'http://192.168.1.14:8000', // LAN IP for Android devices
       'http://10.0.2.2:8000',     // Android emulator loopback to host
       'http://localhost:8000',    // Localhost (for web/iOS dev)
       'http://127.0.0.1:8000',    // Alternative localhost

@@ -17,7 +17,7 @@ export const AndroidConnectionDebug: React.FC = () => {
     { url: 'http://10.0.2.2:8000', label: 'Android Emulator (10.0.2.2)' },
     { url: 'http://localhost:8000', label: 'Localhost' },
     { url: 'http://127.0.0.1:8000', label: '127.0.0.1' },
-    { url: 'http://192.168.1.13:8000', label: 'Your Computer IP' },
+    { url: 'http://192.168.1.14:8000', label: 'Your Computer IP' },
   ];
 
   const testUrl = async (url: string, label: string): Promise<TestResult> => {
